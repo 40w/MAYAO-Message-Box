@@ -1,0 +1,960 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>MAYAO Message Box</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js" defer></script>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;600&family=Inter:wght@300;400;500&family=Noto+Sans+SC:wght@300;400;500&display=swap" rel="stylesheet">
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: 'Inter', sans-serif; background: #ffffff; overflow: hidden; color: #262425; }
+        #canvas-container { position: fixed; top: 0; left: 0; width: 100%; height: 100%; z-index: 1; opacity: 0; transition: opacity 1.4s ease 0.2s; }
+        body.loaded #canvas-container { opacity: 1; }
+        .corner-trigger { position: fixed; width: 44px; height: 44px; cursor: pointer; opacity: 0; transition: opacity 0.5s ease 0.8s, transform 0.5s ease; z-index: 20; }
+        body.loaded .corner-trigger { opacity: 0.4; }
+        .corner-trigger:hover { opacity: 1 !important; }
+        .corner-trigger:hover { opacity: 1; }
+        .corner-trigger .icon { width: 100%; height: 100%; border: 1px solid #262425; border-radius: 50%; display: flex; align-items: center; justify-content: center; transition: all 0.3s ease; }
+        .corner-trigger:hover .icon { box-shadow: 0 0 20px rgba(38,36,37,0.15); transform: scale(1.05); }
+        .top-left { top: 24px; left: 24px; }
+        .top-left-refresh { top: 24px; left: 76px; }
+        .top-left-demo { top: 24px; left: 128px; }
+        .top-left-demo .icon { color: #262425; }
+        .top-left-demo.active .icon { background: #262425; color: #fff; }
+        .top-right { top: 24px; right: 24px; }
+        .bottom-left { bottom: 24px; left: 24px; }
+        .message-tooltip { position: fixed; background: rgba(255,255,255,0.98); border: 1px solid rgba(38,36,37,0.1); padding: 24px 28px; max-width: 320px; opacity: 0; visibility: hidden; transition: all 0.3s ease; z-index: 50; pointer-events: auto; box-shadow: 0 10px 40px rgba(38,36,37,0.08); border-radius: 4px; }
+        .message-tooltip .tooltip-close { position: absolute; top: 10px; right: 10px; width: 24px; height: 24px; cursor: pointer; opacity: 0.35; transition: opacity 0.2s; display: flex; align-items: center; justify-content: center; }
+        .message-tooltip .tooltip-close:hover { opacity: 0.8; }
+        .message-tooltip.active { opacity: 1; visibility: visible; }
+        .message-tooltip .author { font-family: 'Cinzel', serif; font-size: 0.7rem; letter-spacing: 0.2em; color: rgba(38,36,37,0.5); margin-bottom: 10px; }
+        .message-tooltip .content { font-size: 0.9rem; line-height: 1.8; color: #262425; }
+        .message-tooltip .media-preview { margin-top: 12px; max-width: 100%; border-radius: 4px; }
+        .audio-player { display: flex; align-items: center; gap: 12px; margin-top: 12px; }
+        .ap-play { width: 36px; height: 36px; border-radius: 50%; border: 1px solid #262425; background: #fff; cursor: pointer; display: flex; align-items: center; justify-content: center; flex-shrink: 0; transition: all 0.2s; }
+        .ap-play:hover { background: #262425; }
+        .ap-play:hover svg { stroke: #fff; }
+        .ap-play svg { width: 14px; height: 14px; }
+        .ap-info { flex: 1; }
+        .ap-time { font-size: 0.7rem; color: rgba(38,36,37,0.5); letter-spacing: 0.05em; margin-bottom: 4px; font-family: 'Cinzel', serif; }
+        .ap-bar { height: 3px; background: rgba(38,36,37,0.1); border-radius: 2px; overflow: hidden; }
+        .ap-progress { height: 100%; background: #262425; width: 0%; }
+        .message-tooltip .time { font-size: 0.65rem; color: rgba(38,36,37,0.35); margin-top: 12px; font-family: 'Cinzel', serif; letter-spacing: 0.1em; }
+        .bottom-info { position: fixed; bottom: 32px; left: 50%; transform: translateX(-50%); text-align: center; opacity: 0; transition: opacity 0.8s ease 1s; pointer-events: none; }
+        body.loaded .bottom-info { opacity: 0.5; }
+        .bottom-info h1 { font-family: 'Cinzel', serif; font-size: 1.1rem; font-weight: 400; letter-spacing: 0.5em; margin-bottom: 6px; color: #262425; }
+        .bottom-info p { font-size: 0.7rem; letter-spacing: 0.15em; color: rgba(38,36,37,0.5); }
+        .loader { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: #ffffff; display: flex; flex-direction: column; align-items: center; justify-content: center; z-index: 1000; transition: opacity 0.8s ease; }
+        .loader.hidden { opacity: 0; pointer-events: none; }
+        .loader-text { font-family: 'Cinzel', serif; letter-spacing: 0.6em; font-size: 0.75rem; color: #262425; animation: pulse 2s ease-in-out infinite; }
+        @keyframes pulse { 0%,100% { opacity: 0.3; } 50% { opacity: 0.8; } }
+        .hint { position: fixed; bottom: 80px; left: 50%; transform: translateX(-50%); font-size: 0.65rem; letter-spacing: 0.1em; color: rgba(38,36,37,0.35); opacity: 0; transition: opacity 0.8s ease 1.2s; }
+        body.loaded .hint { animation: fadeInOut 5s ease-in-out 0s forwards; }
+        @keyframes fadeInOut { 0%,100% { opacity: 0; } 20%,80% { opacity: 0.6; } }
+        .qr-modal { position: fixed; inset: 0; background: rgba(255,255,255,0.95); backdrop-filter: blur(20px); z-index: 200; display: flex; align-items: center; justify-content: center; flex-direction: column; opacity: 0; visibility: hidden; transition: all 0.5s ease; }
+        .qr-modal.active { opacity: 1; visibility: visible; }
+        .qr-box { background: #fff; border: 1px solid rgba(38,36,37,0.15); padding: 40px; border-radius: 8px; text-align: center; box-shadow: 0 20px 60px rgba(38,36,37,0.08); }
+        .qr-box h3 { font-family: 'Noto Sans SC', sans-serif; font-size: 0.9rem; letter-spacing: 0.2em; margin-bottom: 24px; color: #262425; }
+        .qr-img { display: block; margin: 0 auto 20px; max-width: 200px; border-radius: 4px; }
+        .qr-box p { font-size: 0.75rem; color: rgba(38,36,37,0.5); letter-spacing: 0.1em; }
+        .close-modal { position: absolute; top: 30px; right: 30px; width: 44px; height: 44px; cursor: pointer; opacity: 0.4; transition: opacity 0.3s; border: 1px solid #262425; border-radius: 50%; display: flex; align-items: center; justify-content: center; }
+        .close-modal:hover { opacity: 1; }
+        .legend { position: fixed; top: 24px; left: 50%; transform: translateX(-50%); display: flex; gap: 20px; align-items: center; z-index: 20; opacity: 0; pointer-events: none; transition: opacity 0.8s ease 0.6s; }
+        body.loaded .legend { opacity: 0.6; }
+        .legend-item { display: flex; align-items: center; gap: 6px; font-size: 0.65rem; letter-spacing: 0.1em; color: rgba(38,36,37,0.6); text-transform: uppercase; }
+        .legend-dot { width: 8px; height: 8px; }
+        @media (max-width: 768px) {
+            .corner-trigger { width: 24px; height: 24px; }
+            .top-left { top: 80px; left: 16px; right: auto; }
+            .top-left-refresh { top: 108px; left: 16px; right: auto; }
+            .top-left-demo { top: 136px; left: 16px; right: auto; }
+            .top-right { top: 16px; right: 16px; }
+            .bottom-left { bottom: 16px; left: 16px; }
+            .legend { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; width: auto; max-width: 280px; top: 12px; left: 50%; transform: translateX(-50%); flex-wrap: nowrap; }
+            .legend-item { font-size: 0.55rem; justify-content: center; white-space: nowrap; }
+            .bottom-info h1 { font-size: 0.9rem; letter-spacing: 0.3em; }
+            .message-tooltip { max-width: min(280px, calc(100vw - 32px)); padding: 16px 20px; left: 50% !important; top: 50% !important; transform: translate(-50%, -50%); }
+        }
+    </style>
+</head>
+<body>
+    <div class="loader" id="loader"><div class="loader-text">GENERATING LANDSCAPES</div></div>
+    <div id="canvas-container"></div>
+
+    <div class="legend" id="legend">
+        <div class="legend-item"><svg class="legend-dot" viewBox="0 0 10 10"><circle cx="5" cy="5" r="4" fill="none" stroke="#999" stroke-width="1"/></svg> Text</div>
+        <div class="legend-item"><svg class="legend-dot" viewBox="0 0 10 10"><polygon points="5,1 9,5 5,9 1,5" fill="none" stroke="#999" stroke-width="1"/></svg> Audio</div>
+        <div class="legend-item"><svg class="legend-dot" viewBox="0 0 10 10"><rect x="1" y="1" width="8" height="8" rx="2" fill="none" stroke="#999" stroke-width="1"/></svg> Image</div>
+        <div class="legend-item"><svg class="legend-dot" viewBox="0 0 10 10"><circle cx="5" cy="5" r="3" fill="none" stroke="#999" stroke-width="1"/><circle cx="5" cy="5" r="1" fill="#999"/></svg> Video</div>
+    </div>
+
+    <div class="corner-trigger top-left" onclick="openQRModal()" title="Scan QR to Leave a Message">
+        <div class="icon">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#262425" stroke-width="1"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h7v7h-7z"/><path d="M17 14v7M14 17h7"/></svg>
+        </div>
+    </div>
+    <div class="corner-trigger top-left-refresh" onclick="location.reload()" title="Refresh Page">
+        <div class="icon">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#262425" stroke-width="1"><path d="M23 4v6h-6M1 20v-6h6M3.51 9a9 9 0 0114.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0020.49 15"/></svg>
+        </div>
+    </div>
+    <div class="corner-trigger top-left-demo" id="demoBtn" onclick="toggleDemoMode()" title="Demo Mode">
+        <div class="icon">
+            <svg id="demoIcon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+        </div>
+    </div>
+
+
+
+    <div class="message-tooltip" id="tooltip" onclick="event.stopPropagation()">
+        <div class="tooltip-close" onclick="closeActiveTooltip()">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#262425" stroke-width="1.5"><path d="M18 6L6 18M6 6l12 12"/></svg>
+        </div>
+        <div class="author" id="tooltipAuthor"></div>
+        <div class="content" id="tooltipContent"></div>
+        <div id="tooltipMedia"></div>
+        <div class="time" id="tooltipTime"></div>
+    </div>
+
+    <div class="bottom-info">
+        <h1>FLOWING MOUNTAIN</h1>
+        <p>INTERACTIVE MESSAGE EXHIBITION · <span id="orbCount">0</span> ORBS</p>
+    </div>
+    <div class="hint">Tap or click orbs to view · Drag to rotate · Auto-rotates slowly</div>
+
+    <div class="qr-modal" id="qrModal">
+        <div class="close-modal" onclick="closeQRModal()">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#262425" stroke-width="1"><path d="M18 6L6 18M6 6l12 12"/></svg>
+        </div>
+        <div class="qr-box">
+            <h3>SCAN TO LEAVE A MESSAGE</h3>
+            <img src="submitQRCode.png" class="qr-img" alt="QR Code">
+            <p>Open camera and scan, or visit<br><a href="https://mayao.vilooliv.workers.dev/submit" target="_blank" style="color:#262425;text-decoration:underline;font-weight:600;">https://mayao.vilooliv.workers.dev/submit</a></p>
+        </div>
+    </div>
+
+    <script>
+    // ==================== QR MODAL ====================
+    (function() {
+        // QR modal link is hardcoded as hyperlink below
+        window.openQRModal = () => document.getElementById('qrModal').classList.add('active');
+        window.closeQRModal = () => document.getElementById('qrModal').classList.remove('active');
+    })();
+
+    // ==================== THREE.JS SCENE ====================
+    let messages = [];
+    let orbs = [];
+    let raycaster, mouse, camera, scene, renderer;
+    let mountainLines = [];
+    let floatingGroup;
+    let hoveredOrb = null;
+    let time = 0;
+    let isFocusing = false;
+    let demoMode = false;
+    let demoTimer = null;
+    let demoIndex = 0;
+    let demoOrbs = [];
+    const COLOR_BG = 0xffffff;
+    const COLOR_LINE = 0x262425;
+
+    // ==================== Supabase ====================
+    // TODO: Replace with your Supabase project credentials
+    const SUPABASE_URL = 'https://kggcyurkabnxtqfzfqex.supabase.co';
+    const SUPABASE_ANON_KEY = 'sb_publishable_fnGMVGVQdwfNLE1o_QezFw_BVPN8Gm5';
+    let sbClient = null;
+    try {
+        if (window.supabase && window.supabase.createClient) {
+            sbClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+        }
+    } catch (e) { console.error('Supabase init failed:', e); }
+
+    async function loadMessages() {
+        try {
+            if (!sbClient) { messages = []; return; }
+            const { data: all, error } = await sbClient
+                .from('messages')
+                .select('*')
+                .eq('hidden', false)
+                .order('timestamp', { ascending: false });
+            if (error) throw error;
+            const settings = JSON.parse(localStorage.getItem('flowing-admin-settings') || '{}');
+            messages = (all || []).filter(m => {
+                if (m.hidden) return false;
+                if (settings.timeRange) {
+                    const t = new Date(m.timestamp).getTime();
+                    if (settings.timeRange.start && t < settings.timeRange.start) return false;
+                    if (settings.timeRange.end && t > settings.timeRange.end) return false;
+                }
+                return true;
+            });
+        } catch (e) {
+            console.error('Failed to load messages:', e);
+            messages = [];
+        }
+    }
+
+    async function initThree() {
+        console.log('Initializing Three.js scene...');
+        await loadMessages();
+        const container = document.getElementById('canvas-container');
+        scene = new THREE.Scene();
+        scene.background = new THREE.Color(COLOR_BG);
+        camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 1000);
+        camera.position.set(0, 12, 30);
+        camera.lookAt(0, 0, 0);
+        renderer = new THREE.WebGLRenderer({ antialias: true });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+        container.appendChild(renderer.domElement);
+
+        scene.add(new THREE.AmbientLight(0xffffff, 0.8));
+        const dirLight = new THREE.DirectionalLight(0xffffff, 0.5);
+        dirLight.position.set(5, 10, 5);
+        scene.add(dirLight);
+
+        createFlowingMountain();
+
+        raycaster = new THREE.Raycaster();
+        mouse = new THREE.Vector2();
+
+        window.addEventListener('resize', onWindowResize);
+
+        // Mouse + Touch interaction
+        setupInteractions(container);
+
+        await loadMessages();
+        console.log('Messages loaded:', messages.length);
+        updateOrbCount();
+        // Batch-create orbs asynchronously to avoid blocking the main thread
+        if (messages.length > 0) {
+            createOrbsBatched();
+        }
+        animate();
+    }
+
+    function createOrbsBatched() {
+        let i = 0;
+        const batchSize = Math.max(1, Math.min(10, Math.floor(messages.length / 20)));
+        function step() {
+            const end = Math.min(i + batchSize, messages.length);
+            for (; i < end; i++) {
+                createOrb(messages[i], false);
+            }
+            if (i < messages.length) {
+                requestAnimationFrame(step);
+            }
+        }
+        step();
+    }
+
+    function createFlowingMountain() {
+        floatingGroup = new THREE.Group();
+        const gridSize = 40, spacing = 0.8;
+        for (let i = 0; i < gridSize; i++) {
+            const points = [], z = (i - gridSize / 2) * spacing;
+            for (let j = 0; j <= gridSize; j++) {
+                const x = (j - gridSize / 2) * spacing;
+                const y = Math.sin(x * 0.3) * 2 + Math.cos(z * 0.2) * 1.5;
+                points.push(new THREE.Vector3(x, y, z));
+            }
+            const geometry = new THREE.BufferGeometry().setFromPoints(points);
+            const material = new THREE.LineBasicMaterial({ color: COLOR_LINE, transparent: true, opacity: 0.15 + (i / gridSize) * 0.25 });
+            const line = new THREE.Line(geometry, material);
+            line.userData = { originalPoints: points.map(p => p.clone()), phase: i * 0.2, speed: 0.5 + Math.random() * 0.5 };
+            mountainLines.push(line);
+            floatingGroup.add(line);
+        }
+        for (let j = 0; j < gridSize; j += 2) {
+            const points = [], x = (j - gridSize / 2) * spacing;
+            for (let i = 0; i <= gridSize; i++) {
+                const z = (i - gridSize / 2) * spacing;
+                const y = Math.sin(x * 0.3) * 2 + Math.cos(z * 0.2) * 1.5;
+                points.push(new THREE.Vector3(x, y, z));
+            }
+            const geometry = new THREE.BufferGeometry().setFromPoints(points);
+            const material = new THREE.LineBasicMaterial({ color: COLOR_LINE, transparent: true, opacity: 0.1 });
+            const line = new THREE.Line(geometry, material);
+            line.userData = { originalPoints: points.map(p => p.clone()), phase: j * 0.15, speed: 0.3 + Math.random() * 0.3, isVertical: true };
+            mountainLines.push(line);
+            floatingGroup.add(line);
+        }
+        scene.add(floatingGroup);
+    }
+
+    function updateMountainWaves() {
+        time += 0.016;
+        mountainLines.forEach(line => {
+            const positions = line.geometry.attributes.position.array;
+            const originalPoints = line.userData.originalPoints;
+            const phase = line.userData.phase, speed = line.userData.speed;
+            for (let i = 0; i < originalPoints.length; i++) {
+                const orig = originalPoints[i];
+                const wave1 = Math.sin(time * speed + orig.x * 0.2 + phase) * 0.3;
+                const wave2 = Math.cos(time * speed * 0.7 + orig.z * 0.15 + phase) * 0.2;
+                const wave3 = Math.sin(time * 0.3 + orig.x * 0.1 + orig.z * 0.1) * 0.15;
+                positions[i * 3] = orig.x;
+                positions[i * 3 + 1] = orig.y + wave1 + wave2 + wave3;
+                positions[i * 3 + 2] = orig.z;
+            }
+            line.geometry.attributes.position.needsUpdate = true;
+        });
+    }
+
+    // ==================== ORB TYPES ====================
+    // text: small sphere, soft glow
+    // audio: octahedron, pulsing glow, medium
+    // image: flat rounded square, diffused glow, large
+    // video: torus, rotating glow, largest
+
+    function createOrbGeometry(type) {
+        switch(type) {
+            case 'audio':
+                return new THREE.OctahedronGeometry(0.3, 0);
+            case 'image':
+                return new THREE.CylinderGeometry(0.28, 0.28, 0.06, 32);
+            case 'video':
+                return new THREE.TorusGeometry(0.22, 0.08, 16, 32);
+            case 'text':
+            default:
+                return new THREE.SphereGeometry(0.22, 32, 32);
+        }
+    }
+
+    function createOrbGlow(type) {
+        switch(type) {
+            case 'audio':
+                return new THREE.OctahedronGeometry(0.62, 0);
+            case 'image':
+                return new THREE.CylinderGeometry(0.7, 0.7, 0.04, 32);
+            case 'video':
+                return new THREE.TorusGeometry(0.48, 0.18, 16, 32);
+            case 'text':
+            default:
+                return new THREE.SphereGeometry(0.38, 32, 32);
+        }
+    }
+
+    const ORB_DEFS = {
+        text:  { color: 0xf0f0f0, emissive: 0xffffff, intensity: 0.45, metalness: 0.05, roughness: 0.1,  glowColor: 0x999999, glowOpacity: 0.28, glowScale: 1.2 },
+        audio: { color: 0xc0c0c0, emissive: 0xb0c0d0, intensity: 0.75, metalness: 0.4,  roughness: 0.1,  glowColor: 0xc0d0e0, glowOpacity: 0.32, glowScale: 1.5 },
+        image: { color: 0xe2ddd5, emissive: 0xe8e4dc, intensity: 0.18, metalness: 0.0,  roughness: 0.45, glowColor: 0xe8e4dc, glowOpacity: 0.14, glowScale: 2.0 },
+        video: { color: 0x969696, emissive: 0x808080, intensity: 0.65, metalness: 0.35, roughness: 0.12, glowColor: 0x888888, glowOpacity: 0.30, glowScale: 1.6 }
+    };
+
+    function createOrbMaterial(type) {
+        const d = ORB_DEFS[type] || ORB_DEFS.text;
+        return new THREE.MeshPhysicalMaterial({
+            color: new THREE.Color(d.color),
+            emissive: new THREE.Color(d.emissive),
+            emissiveIntensity: d.intensity,
+            metalness: d.metalness,
+            roughness: d.roughness,
+            transparent: true,
+            opacity: 0.95
+        });
+    }
+
+    function createGlowMaterial(type) {
+        const d = ORB_DEFS[type] || ORB_DEFS.text;
+        return new THREE.MeshBasicMaterial({ color: new THREE.Color(d.glowColor), transparent: true, opacity: d.glowOpacity });
+    }
+
+    function createOrb(message, animate = true) {
+        const type = message.type || 'text';
+        const orbGroup = new THREE.Group();
+
+        const geometry = createOrbGeometry(type);
+        const material = createOrbMaterial(type);
+        const orb = new THREE.Mesh(geometry, material);
+        if (type === 'image') orb.rotation.x = Math.PI / 2;
+        orbGroup.add(orb);
+
+        // Inner core
+        const coreSize = { text: 0.1, audio: 0.12, image: 0.08, video: 0.1 }[type] || 0.1;
+        const coreGeo = new THREE.SphereGeometry(coreSize, 16, 16);
+        const coreMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(0xffffff), transparent: true, opacity: 0.9 });
+        orbGroup.add(new THREE.Mesh(coreGeo, coreMat));
+
+        // Glow halo
+        const glowGeo = createOrbGlow(type);
+        const glowMat = createGlowMaterial(type);
+        const glow = new THREE.Mesh(glowGeo, glowMat);
+        if (type === 'image') glow.rotation.x = Math.PI / 2;
+        orbGroup.add(glow);
+
+        // Position
+        const angle = Math.random() * Math.PI * 2, radius = 2 + Math.random() * 12;
+        const x = Math.cos(angle) * radius, z = Math.sin(angle) * radius;
+        const baseY = Math.sin(x * 0.3) * 2 + Math.cos(z * 0.2) * 1.5;
+        const y = baseY + 1 + Math.random() * 2;
+        orbGroup.position.set(x, y, z);
+        orbGroup.userData = { message, id: message.id, baseY: y, phase: Math.random() * Math.PI * 2, floatSpeed: 0.5 + Math.random() * 0.5, type };
+
+        if (animate) {
+            orbGroup.scale.set(0, 0, 0);
+            let progress = 0;
+            const animateIn = () => {
+                progress += 0.03;
+                if (progress > 1) progress = 1;
+                const ease = 1 - Math.pow(1 - progress, 4);
+                orbGroup.scale.set(ease, ease, ease);
+                if (progress < 1) requestAnimationFrame(animateIn);
+            };
+            animateIn();
+        }
+
+        floatingGroup.add(orbGroup);
+        orbs.push(orbGroup);
+        return orbGroup;
+    }
+
+    function updateOrbs() {
+        orbs.forEach(orb => {
+            const data = orb.userData;
+            orb.position.y = data.baseY + Math.sin(time * data.floatSpeed + data.phase) * 0.3;
+            // Different rotation styles per type
+            if (data.type === 'video') {
+                orb.rotation.y = time * 0.8;
+                orb.rotation.x = Math.sin(time * 0.5) * 0.3;
+            } else if (data.type === 'audio') {
+                orb.rotation.y = time * 0.3;
+                const pulse = 1 + Math.sin(time * 3 + data.phase) * 0.08;
+                orb.scale.setScalar(orb.scale.x > 0 ? pulse : 0);
+            } else if (data.type === 'image') {
+                orb.rotation.y = time * 0.2;
+                orb.rotation.x = Math.PI / 2 + Math.sin(time * 0.4) * 0.1;
+            } else {
+                orb.rotation.y = time * 0.5;
+                orb.rotation.x = Math.sin(time * 0.3) * 0.2;
+            }
+        });
+    }
+
+    // ==================== AUTO ROTATION & INTERACTION ====================
+    let targetRotation = { x: 0, y: 0 };
+    let isDragging = false;
+    let hasDragged = false;
+    let previousPosition = { x: 0, y: 0 };
+    let dragStart = { x: 0, y: 0 };
+    const AUTO_ROTATE_SPEED = (2 * Math.PI) / (180 * 60); // ~3 minutes per revolution at 60fps
+    let activeOrb = null;
+    let pinnedOrb = null;
+    let isOverTooltip = false;
+    let currentAudio = null;
+    let currentAudioBtn = null;
+
+    // Tooltip hover bridge
+    document.getElementById('tooltip').addEventListener('mouseenter', () => { isOverTooltip = true; });
+    document.getElementById('tooltip').addEventListener('mouseleave', () => {
+        isOverTooltip = false;
+        maybeHideTooltip();
+    });
+
+    function setupInteractions(container) {
+        container.addEventListener('mousemove', onPointerMove);
+
+        container.addEventListener('mousedown', (e) => {
+            isDragging = true;
+            hasDragged = false;
+            dragStart = { x: e.clientX, y: e.clientY };
+            previousPosition = { x: e.clientX, y: e.clientY };
+        });
+
+        container.addEventListener('mouseup', () => { isDragging = false; });
+        container.addEventListener('mouseleave', () => { isDragging = false; hasDragged = false; });
+
+        container.addEventListener('mousemove', (e) => {
+            if (!isDragging) return;
+            const dx = e.clientX - dragStart.x;
+            const dy = e.clientY - dragStart.y;
+            if (Math.abs(dx) > 3 || Math.abs(dy) > 3) hasDragged = true;
+            targetRotation.y += (e.clientX - previousPosition.x) * 0.005;
+            targetRotation.x += (e.clientY - previousPosition.y) * 0.005;
+            previousPosition = { x: e.clientX, y: e.clientY };
+        });
+
+        container.addEventListener('click', (e) => {
+            if (e.target.closest('#tooltip')) return;
+            if (e.target.closest('.corner-trigger') || e.target.closest('.legend') || e.target.closest('.bottom-info')) return;
+            if (demoMode) { stopDemo(); return; }
+            if (hasDragged) { hasDragged = false; return; }
+            onPointerClick(e.clientX, e.clientY);
+        });
+
+        // Touch: tap to toggle tooltip, drag to rotate
+        container.addEventListener('touchstart', (e) => {
+            if (e.touches.length === 1) {
+                isDragging = true;
+                hasDragged = false;
+                dragStart = { x: e.touches[0].clientX, y: e.touches[0].clientY };
+                previousPosition = { x: e.touches[0].clientX, y: e.touches[0].clientY };
+            }
+        }, { passive: false });
+
+        container.addEventListener('touchend', (e) => {
+            isDragging = false;
+            if (!hasDragged && e.changedTouches.length === 1) {
+                e.preventDefault();
+                onPointerClick(e.changedTouches[0].clientX, e.changedTouches[0].clientY);
+            } else {
+                hasDragged = false;
+            }
+        });
+
+        container.addEventListener('touchmove', (e) => {
+            if (e.touches.length === 1) {
+                e.preventDefault();
+                const dx = e.touches[0].clientX - dragStart.x;
+                const dy = e.touches[0].clientY - dragStart.y;
+                if (Math.abs(dx) > 3 || Math.abs(dy) > 3) hasDragged = true;
+                if (isDragging) {
+                    targetRotation.y += (e.touches[0].clientX - previousPosition.x) * 0.008;
+                    targetRotation.x += (e.touches[0].clientY - previousPosition.y) * 0.008;
+                    previousPosition = { x: e.touches[0].clientX, y: e.touches[0].clientY };
+                }
+            }
+        }, { passive: false });
+    }
+
+    function highlightGlow(orb) {
+        const glowMesh = orb.children[2];
+        if (!glowMesh) return;
+        const type = orb.userData.type;
+        const hoverOpacity = { text: 0.45, audio: 0.55, image: 0.35, video: 0.52 }[type] || 0.4;
+        glowMesh.material.opacity = hoverOpacity;
+    }
+
+    function restoreGlow(orb) {
+        const glowMesh = orb.children[2];
+        if (!glowMesh) return;
+        const type = orb.userData.type;
+        const baseOpacity = ORB_DEFS[type] ? ORB_DEFS[type].glowOpacity : 0.18;
+        glowMesh.material.opacity = baseOpacity;
+    }
+
+    function onPointerMove(event) {
+        const clientX = event.clientX || (event.touches ? event.touches[0].clientX : 0);
+        const clientY = event.clientY || (event.touches ? event.touches[0].clientY : 0);
+        mouse.x = (clientX / window.innerWidth) * 2 - 1;
+        mouse.y = -(clientY / window.innerHeight) * 2 + 1;
+        raycaster.setFromCamera(mouse, camera);
+        const orbMeshes = orbs.map(o => o.children[0]);
+        const intersects = raycaster.intersectObjects(orbMeshes);
+
+        let foundOrb = null;
+        if (intersects.length > 0) {
+            let object = intersects[0].object;
+            while (object.parent && !object.parent.userData.message) object = object.parent;
+            foundOrb = object.parent || object;
+        }
+
+        if (foundOrb && foundOrb.userData.message) {
+            if (foundOrb !== hoveredOrb) {
+                if (hoveredOrb && hoveredOrb !== activeOrb) restoreGlow(hoveredOrb);
+                hoveredOrb = foundOrb;
+                document.body.style.cursor = 'pointer';
+                highlightGlow(hoveredOrb);
+                if (activeOrb !== hoveredOrb) {
+                    activeOrb = hoveredOrb;
+                    showTooltip(hoveredOrb.userData.message, clientX, clientY, false);
+                }
+            }
+        } else {
+            if (hoveredOrb && hoveredOrb !== activeOrb) {
+                restoreGlow(hoveredOrb);
+                hoveredOrb = null;
+                document.body.style.cursor = 'default';
+            }
+            if (!pinnedOrb && !isOverTooltip) {
+                maybeHideTooltip();
+            }
+        }
+    }
+
+    function maybeHideTooltip() {
+        setTimeout(() => {
+            if (!hoveredOrb && !isOverTooltip && activeOrb && !pinnedOrb) {
+                restoreGlow(activeOrb);
+                activeOrb = null;
+                hideTooltip();
+            }
+        }, 120);
+    }
+
+    function onPointerClick(clientX, clientY) {
+        mouse.x = (clientX / window.innerWidth) * 2 - 1;
+        mouse.y = -(clientY / window.innerHeight) * 2 + 1;
+        raycaster.setFromCamera(mouse, camera);
+        const orbMeshes = orbs.map(o => o.children[0]);
+        const intersects = raycaster.intersectObjects(orbMeshes);
+
+        if (intersects.length > 0) {
+            let object = intersects[0].object;
+            while (object.parent && !object.parent.userData.message) object = object.parent;
+            const orbGroup = object.parent || object;
+            if (orbGroup.userData.message) {
+                if (pinnedOrb === orbGroup) {
+                    pinnedOrb = null;
+                    maybeHideTooltip();
+                } else {
+                    if (pinnedOrb) restoreGlow(pinnedOrb);
+                    pinnedOrb = orbGroup;
+                    if (activeOrb && activeOrb !== pinnedOrb) restoreGlow(activeOrb);
+                    activeOrb = pinnedOrb;
+                    hoveredOrb = pinnedOrb;
+                    highlightGlow(pinnedOrb);
+                    showTooltip(pinnedOrb.userData.message, clientX, clientY, false);
+                    focusOnOrb(pinnedOrb);
+                }
+                return;
+            }
+        }
+        closeActiveTooltip();
+    }
+
+    function closeActiveTooltip() {
+        if (pinnedOrb) { restoreGlow(pinnedOrb); pinnedOrb = null; }
+        if (activeOrb) { restoreGlow(activeOrb); activeOrb = null; }
+        hideTooltip();
+    }
+
+    function animate() {
+        requestAnimationFrame(animate);
+        updateMountainWaves();
+        updateOrbs();
+        if (floatingGroup) {
+            const isHovering = hoveredOrb || pinnedOrb;
+            const speed = isHovering ? AUTO_ROTATE_SPEED / 5 : AUTO_ROTATE_SPEED;
+            if (!isFocusing) {
+                targetRotation.y += speed;
+                floatingGroup.rotation.x += (targetRotation.x - floatingGroup.rotation.x) * 0.03;
+                floatingGroup.rotation.y += (targetRotation.y - floatingGroup.rotation.y) * 0.03;
+            } else {
+                floatingGroup.rotation.x += (targetRotation.x - floatingGroup.rotation.x) * 0.03;
+            }
+        }
+        renderer.render(scene, camera);
+    }
+
+    function focusOnOrb(orbGroup) {
+        isFocusing = true;
+        const pos = orbGroup.position.clone();
+        const angle = Math.atan2(pos.x, pos.z);
+        let desiredY = -angle;
+
+        const currentY = floatingGroup.rotation.y;
+        let diff = desiredY - currentY;
+        while (diff > Math.PI) diff -= Math.PI * 2;
+        while (diff < -Math.PI) diff += Math.PI * 2;
+        const finalY = currentY + diff;
+
+        const startY = floatingGroup.rotation.y;
+        const startZ = camera.position.z;
+        const targetZ = 20;
+        const duration = 1000;
+        const startTime = performance.now();
+
+        function step() {
+            const elapsed = performance.now() - startTime;
+            const t = Math.min(elapsed / duration, 1);
+            const ease = 1 - Math.pow(1 - t, 3);
+
+            floatingGroup.rotation.y = startY + (finalY - startY) * ease;
+            camera.position.z = startZ + (targetZ - startZ) * ease;
+            camera.lookAt(0, 0, 0);
+
+            if (t < 1) {
+                requestAnimationFrame(step);
+            } else {
+                isFocusing = false;
+                targetRotation.y = floatingGroup.rotation.y;
+            }
+        }
+        step();
+    }
+
+    // ==================== Demo Mode ====================
+    function toggleDemoMode() {
+        if (demoMode) { stopDemo(); } else { startDemo(); }
+    }
+
+    function startDemo() {
+        if (orbs.length === 0) return;
+        demoMode = true;
+        document.getElementById('demoBtn').classList.add('active');
+        document.getElementById('demoIcon').innerHTML = '<rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor" stroke="none"/>';
+        demoOrbs = [...orbs].sort(() => Math.random() - 0.5);
+        demoIndex = 0;
+        closeActiveTooltip();
+        scheduleDemoOrb();
+    }
+
+    function scheduleDemoOrb() {
+        if (!demoMode) return;
+        showDemoOrb();
+        fadeInMedia();
+        const msg = demoOrbs[(demoIndex - 1 + demoOrbs.length) % demoOrbs.length].userData.message;
+        const delay = (msg.type === 'audio' || msg.type === 'video') ? 15000 : 5000;
+        const fadeDuration = 1000;
+        demoTimer = setTimeout(() => {
+            fadeOutMedia(() => {
+                closeActiveTooltip();
+                scheduleDemoOrb();
+            });
+        }, Math.max(0, delay - fadeDuration));
+    }
+
+    function showDemoOrb() {
+        if (!demoMode || demoOrbs.length === 0) return;
+        const orb = demoOrbs[demoIndex % demoOrbs.length];
+        demoIndex++;
+        if (pinnedOrb) restoreGlow(pinnedOrb);
+        pinnedOrb = orb;
+        if (activeOrb && activeOrb !== pinnedOrb) restoreGlow(activeOrb);
+        activeOrb = pinnedOrb;
+        hoveredOrb = pinnedOrb;
+        highlightGlow(pinnedOrb);
+        const cx = window.innerWidth / 2;
+        const cy = window.innerHeight / 2 + 40;
+        showTooltip(pinnedOrb.userData.message, cx, cy, true);
+        focusOnOrb(pinnedOrb);
+    }
+
+    function fadeInMedia() {
+        const audio = document.querySelector('#tooltipMedia audio');
+        if (audio) {
+            audio.volume = 0;
+            audio.play().catch(() => {});
+            const start = performance.now();
+            function step() {
+                const t = Math.min((performance.now() - start) / 1000, 1);
+                audio.volume = t;
+                if (t < 1) requestAnimationFrame(step);
+            }
+            step();
+        }
+        const video = document.querySelector('#tooltipMedia video');
+        if (video) {
+            video.volume = 0;
+            video.play().catch(() => {});
+            const start = performance.now();
+            function step() {
+                const t = Math.min((performance.now() - start) / 1000, 1);
+                video.volume = t;
+                if (t < 1) requestAnimationFrame(step);
+            }
+            step();
+        }
+        const iframe = document.querySelector('#tooltipMedia iframe');
+        if (iframe) {
+            const src = iframe.src;
+            if (src) iframe.src = src;
+        }
+    }
+
+    function fadeOutMedia(callback) {
+        const audio = document.querySelector('#tooltipMedia audio');
+        if (audio && !audio.paused) {
+            const startVol = audio.volume;
+            const start = performance.now();
+            function step() {
+                const t = Math.min((performance.now() - start) / 1000, 1);
+                audio.volume = startVol * (1 - t);
+                if (t < 1) requestAnimationFrame(step);
+            }
+            step();
+        }
+        const video = document.querySelector('#tooltipMedia video');
+        if (video && !video.paused) {
+            const startVol = video.volume;
+            const start = performance.now();
+            function step() {
+                const t = Math.min((performance.now() - start) / 1000, 1);
+                video.volume = startVol * (1 - t);
+                if (t < 1) requestAnimationFrame(step);
+            }
+            step();
+        }
+        setTimeout(() => { if (callback) callback(); }, 1000);
+    }
+
+    function stopDemo() {
+        demoMode = false;
+        document.getElementById('demoBtn').classList.remove('active');
+        document.getElementById('demoIcon').innerHTML = '<polygon points="5 3 19 12 5 21 5 3" fill="currentColor" stroke="none"/>';
+        if (demoTimer) { clearTimeout(demoTimer); demoTimer = null; }
+        closeActiveTooltip();
+    }
+
+    async function showTooltip(message, x, y, autoplay = false) {
+        const tooltip = document.getElementById('tooltip');
+        document.getElementById('tooltipAuthor').textContent = (message.author || 'Anonymous').toUpperCase();
+        const contentEl = document.getElementById('tooltipContent');
+        const mediaEl = document.getElementById('tooltipMedia');
+        mediaEl.innerHTML = '';
+
+        if (message.type === 'text') {
+            contentEl.textContent = message.content;
+            contentEl.style.display = '';
+        } else if (message.type === 'audio') {
+            contentEl.textContent = message.content || '[Audio Message]';
+            contentEl.style.display = '';
+            let audioSrc = message.media_url || message.mediaUrl;
+            if (audioSrc) {
+                const audioId = 'aud-' + message.id;
+                mediaEl.innerHTML = `
+                    <div class="audio-player">
+                        <button class="ap-play" onclick="toggleAudioPlay('${audioId}', this)">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="#262425" stroke-width="1.5"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+                        </button>
+                        <div class="ap-info">
+                            <div class="ap-time"><span class="ap-current">00:00</span> / <span class="ap-duration">--:--</span></div>
+                            <div class="ap-bar"><div class="ap-progress" style="width:0%"></div></div>
+                        </div>
+                        <audio id="${audioId}" src="${audioSrc}" style="display:none" ${autoplay ? 'autoplay' : ''} ontimeupdate="updateAudioTime(this)" onloadedmetadata="updateAudioTime(this)" onended="updateAudioTime(this)"></audio>
+                    </div>`;
+                if (autoplay) { const ael = document.getElementById(audioId); if (ael) currentAudio = ael; }
+            }
+        } else if (message.type === 'image') {
+            contentEl.textContent = message.content || '[Image]';
+            contentEl.style.display = '';
+            let imgSrc = message.media_url || message.mediaUrl;
+            if (imgSrc) {
+                mediaEl.innerHTML = `<img src="${imgSrc}" class="media-preview" style="max-height:150px;object-fit:cover;">`;
+            }
+        } else if (message.type === 'video') {
+            contentEl.textContent = message.content || '[Video]';
+            contentEl.style.display = '';
+            let vidSrc = message.media_url || message.mediaUrl;
+            if (vidSrc) {
+                const yt = vidSrc.match(/(?:youtube\.com\/watch\?v=|youtu\.be\/|youtube\.com\/embed\/|youtube\.com\/shorts\/|youtube\.com\/live\/)([a-zA-Z0-9_-]{11})/);
+                if (yt) {
+                    let embedUrl = 'https://www.youtube.com/embed/' + yt[1];
+                    if (autoplay) embedUrl += (embedUrl.includes('?') ? '&' : '?') + 'autoplay=1';
+                    mediaEl.innerHTML = `<iframe width="100%" height="160" src="${embedUrl}" frameborder="0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen style="border-radius:4px;"></iframe>`;
+                } else {
+                    const autoAttr = autoplay ? 'autoplay' : '';
+                    mediaEl.innerHTML = `<video controls class="media-preview" style="max-height:150px;width:100%;object-fit:cover;" ${autoAttr}><source src="${vidSrc}"></video>`;
+                }
+            }
+        }
+
+        const date = new Date(message.timestamp);
+        document.getElementById('tooltipTime').textContent = `${date.getFullYear()}.${(date.getMonth()+1).toString().padStart(2,'0')}.${date.getDate().toString().padStart(2,'0')} ${date.getHours().toString().padStart(2,'0')}:${date.getMinutes().toString().padStart(2,'0')}`;
+        const isMobile = window.innerWidth < 768;
+        if (!isMobile) {
+            const tw = 320, th = 220;
+            let left = x + 20, top = y + 20;
+            if (left + tw > window.innerWidth - 16) left = window.innerWidth - tw - 16;
+            if (top + th > window.innerHeight - 16) top = window.innerHeight - th - 16;
+            if (left < 16) left = 16;
+            if (top < 16) top = 16;
+            tooltip.style.left = left + 'px';
+            tooltip.style.top = top + 'px';
+            tooltip.style.transform = '';
+        } else {
+            // Mobile: centered via CSS, just ensure it's visible
+            tooltip.style.left = '50%';
+            tooltip.style.top = '50%';
+            tooltip.style.transform = 'translate(-50%, -50%)';
+        }
+        tooltip.classList.add('active');
+    }
+
+    function hideTooltip() {
+        document.getElementById('tooltip').classList.remove('active');
+        if (currentAudio) {
+            currentAudio.pause();
+            currentAudio.currentTime = 0;
+            currentAudio = null;
+            currentAudioBtn = null;
+        }
+    }
+
+    function toggleAudioPlay(audioId, btn) {
+        const audio = document.getElementById(audioId);
+        if (!audio) return;
+        if (audio.paused) {
+            if (currentAudio && currentAudio !== audio) {
+                currentAudio.pause();
+                currentAudio.currentTime = 0;
+                if (currentAudioBtn) {
+                    currentAudioBtn.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="#262425" stroke-width="1.5"><polygon points="5 3 19 12 5 21 5 3"/></svg>';
+                }
+                const prevBar = currentAudio.parentElement.querySelector('.ap-progress');
+                if (prevBar) prevBar.style.width = '0%';
+                const prevCur = currentAudio.parentElement.querySelector('.ap-current');
+                if (prevCur) prevCur.textContent = '00:00';
+            }
+            audio.play();
+            btn.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="#262425" stroke-width="1.5"><rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/></svg>';
+            currentAudio = audio;
+            currentAudioBtn = btn;
+        } else {
+            audio.pause();
+            btn.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="#262425" stroke-width="1.5"><polygon points="5 3 19 12 5 21 5 3"/></svg>';
+            currentAudio = null;
+            currentAudioBtn = null;
+        }
+    }
+
+    function updateAudioTime(audio) {
+        const container = audio.parentElement;
+        const curEl = container.querySelector('.ap-current');
+        const durEl = container.querySelector('.ap-duration');
+        const bar = container.querySelector('.ap-progress');
+        if (curEl) curEl.textContent = formatTime(audio.currentTime);
+        if (durEl) durEl.textContent = formatTime(audio.duration || 0);
+        if (bar && audio.duration) bar.style.width = (audio.currentTime / audio.duration * 100) + '%';
+    }
+
+    function formatTime(sec) {
+        if (!isFinite(sec)) return '--:--';
+        const m = Math.floor(sec / 60).toString().padStart(2, '0');
+        const s = Math.floor(sec % 60).toString().padStart(2, '0');
+        return m + ':' + s;
+    }
+
+    function onWindowResize() {
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+    }
+
+    function updateOrbCount() { document.getElementById('orbCount').textContent = messages.length; }
+
+    document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') { closeQRModal(); closeActiveTooltip(); }
+    });
+
+    // Loader auto-dismiss: guaranteed to fire even if Three.js init is slow
+    setTimeout(() => {
+        const loader = document.getElementById('loader');
+        if (loader) {
+            loader.classList.add('hidden');
+            document.body.classList.add('loaded');
+        }
+    }, 1400);
+
+    // Start Three.js as soon as possible, without waiting for full window.load
+    function tryInit() {
+        if (typeof THREE !== 'undefined') {
+            console.log('Three.js detected, starting init...');
+            initThree();
+        } else {
+            console.warn('Three.js not loaded yet, retrying...');
+            setTimeout(tryInit, 50);
+        }
+    }
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', tryInit);
+    } else {
+        tryInit();
+    }
+    </script>
+</body>
+</html>
